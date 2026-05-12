@@ -11,7 +11,9 @@
 | `tools/` | Third-party and custom tooling (raca CLI, experiment dashboard, chat UI) |
 | `docs/` | Documentation and images |
 | `.claude/` | Rules, agents, commands, skills (read-only config) |
-| `.raca/` | Workspace runtime state (onboarding, cluster config, job tracking — Claude reads/writes freely) |
+| `.codex/` | Codex playbooks that route natural-language requests to RACA workflows |
+| `AGENTS.md` | Codex workspace instructions |
+| `.raca/` | Workspace runtime state (onboarding, cluster config, job tracking — the active coding agent reads/writes freely) |
 
 ## `private_projects/`
 
@@ -52,6 +54,12 @@ Public-facing code. RACA can edit files but will always ask before pushing to a 
 | `commands/raca/` | Slash commands (benchmark-reference, dashboard-sync, experiment-preflight, find-compute, harvest-and-report, onboarding) |
 | `skills/` | Multi-step skills (dashboard-visualizer, experiment-management, run-job, setup-cluster, setup-runpod) |
 | `agents/` | Subagent definitions (data-validator, red-team-reviewer) |
+
+## `.codex/`
+
+| Folder | Description |
+|--------|-------------|
+| `raca/` | Codex equivalents for RACA lifecycle steps and `/raca:*` commands |
 
 ## `.claude/references/`
 

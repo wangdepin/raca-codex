@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # RACA installer
-# Usage: curl -fsSL https://raw.githubusercontent.com/Zayne-sprague/RACA/main/install.sh | bash
+# Usage: curl -fsSL https://raw.githubusercontent.com/wangdepin/raca-codex/main/install.sh | bash
 # Or:    bash install.sh
 #
 # Cache busting: if running via curl|bash and hitting stale CDN cache,
-# use: curl -fsSL "https://raw.githubusercontent.com/Zayne-sprague/RACA/main/install.sh?$(date +%s)" | bash
+# use: curl -fsSL "https://raw.githubusercontent.com/wangdepin/raca-codex/main/install.sh?$(date +%s)" | bash
 set -euo pipefail
 RACA_INSTALLER_VERSION="2026.04.01"
 
@@ -21,7 +21,7 @@ warn()    { echo -e "${YELLOW}[raca]${RESET} $*"; }
 error()   { echo -e "${RED}[raca] ERROR:${RESET} $*" >&2; }
 die()     { error "$*"; exit 1; }
 
-REPO_URL="https://github.com/Zayne-sprague/RACA.git"
+REPO_URL="https://github.com/wangdepin/raca-codex.git"
 # Config lives inside the workspace at .raca/ (not ~/.raca)
 # RACA_CONFIG_DIR is set after WORKSPACE is known
 
@@ -56,7 +56,25 @@ check_cmd() {
 check_cmd git "https://git-scm.com/downloads"
 check_cmd python3 "https://www.python.org/downloads/"
 check_cmd node "https://nodejs.org/"
-check_cmd claude "https://docs.anthropic.com/en/docs/claude-code/setup"
+
+RACA_AGENT="${RACA_AGENT:-}"
+if [ -n "$RACA_AGENT" ] && [ "$RACA_AGENT" != "codex" ] && [ "$RACA_AGENT" != "claude" ]; then
+    error "RACA_AGENT must be 'codex' or 'claude'. Found: ${RACA_AGENT}"
+    PREFLIGHT_OK=false
+fi
+
+if [ -z "$RACA_AGENT" ]; then
+    if command -v codex &>/dev/null; then
+        RACA_AGENT="codex"
+    elif command -v claude &>/dev/null; then
+        RACA_AGENT="claude"
+    else
+        error "'codex' or 'claude' not found. Install Codex or Claude Code first."
+        PREFLIGHT_OK=false
+    fi
+else
+    check_cmd "$RACA_AGENT" "Install the ${RACA_AGENT} CLI"
+fi
 
 # Python version check
 if command -v python3 &>/dev/null; then
@@ -70,6 +88,7 @@ fi
 
 [ "$PREFLIGHT_OK" = "true" ] || die "Fix the issues above and re-run."
 success "All prerequisites met."
+info "Agent runtime: ${RACA_AGENT}"
 
 # ── Workspace ──────────────────────────────────────────────
 # When running via curl|bash, stdin is the pipe — read from /dev/tty instead
@@ -149,6 +168,39 @@ else
     fi
     # settings.local.json — don't overwrite, user's permissions are sacred
     success "  RACA config merged (your existing files preserved)"
+fi
+
+if [ ! -d "${WORKSPACE}/.codex" ]; then
+    if [ -d "${REPO_DIR}/.codex" ]; then
+        info "  Installing .codex/ config"
+        cp -r "${REPO_DIR}/.codex" "${WORKSPACE}/.codex"
+    fi
+else
+    info "  .codex/ exists — merging RACA config into it"
+    if [ -d "${REPO_DIR}/.codex/raca" ]; then
+        mkdir -p "${WORKSPACE}/.codex/raca"
+        find "${REPO_DIR}/.codex/raca" -type f | while read -r f; do
+            rel="${f#${REPO_DIR}/.codex/raca/}"
+            target="${WORKSPACE}/.codex/raca/${rel}"
+            mkdir -p "$(dirname "$target")"
+            if [ ! -f "$target" ]; then
+                cp "$f" "$target"
+            fi
+        done
+    fi
+fi
+
+if [ -f "${REPO_DIR}/AGENTS.md" ]; then
+    if [ ! -f "${WORKSPACE}/AGENTS.md" ]; then
+        info "  Installing AGENTS.md for Codex"
+        cp "${REPO_DIR}/AGENTS.md" "${WORKSPACE}/AGENTS.md"
+    elif ! grep -q "RACA-CODEX-BEGIN" "${WORKSPACE}/AGENTS.md" 2>/dev/null; then
+        info "  Appending RACA Codex instructions to existing AGENTS.md"
+        {
+            echo ""
+            cat "${REPO_DIR}/AGENTS.md"
+        } >> "${WORKSPACE}/AGENTS.md"
+    fi
 fi
 
 # Copy convenience scripts before cleaning up the clone
@@ -316,34 +368,45 @@ info "Recording file hashes for update tracking..."
 HASH_FILE="${RACA_CONFIG_DIR}/file_hashes.json"
 echo "{" > "$HASH_FILE"
 FIRST=true
-# Hash all RACA-owned files in .claude/ (rules, agents, references, commands/raca, skills, hooks, codemap.md, CLAUDE.md)
+# Hash all RACA-owned agent config files.
 while IFS= read -r f; do
-    rel="${f#${WORKSPACE}/.claude/}"
+    rel="${f#${WORKSPACE}/}"
     hash=$(shasum -a 256 "$f" | cut -d' ' -f1)
     if [ "$FIRST" = true ]; then
         FIRST=false
     else
         echo "," >> "$HASH_FILE"
     fi
-    printf '  ".claude/%s": "%s"' "$rel" "$hash" >> "$HASH_FILE"
+    printf '  "%s": "%s"' "$rel" "$hash" >> "$HASH_FILE"
 done < <(find "${WORKSPACE}/.claude/rules" "${WORKSPACE}/.claude/agents" \
     "${WORKSPACE}/.claude/references" "${WORKSPACE}/.claude/commands/raca" \
     "${WORKSPACE}/.claude/skills" "${WORKSPACE}/.claude/hooks" \
+    "${WORKSPACE}/.codex/raca" \
     -type f 2>/dev/null; \
-    for single in "${WORKSPACE}/.claude/codemap.md" "${WORKSPACE}/.claude/CLAUDE.md"; do \
+    for single in "${WORKSPACE}/.claude/codemap.md" "${WORKSPACE}/.claude/CLAUDE.md" \
+        "${WORKSPACE}/AGENTS.md"; do \
         [ -f "$single" ] && echo "$single"; \
     done)
 echo "" >> "$HASH_FILE"
 echo "}" >> "$HASH_FILE"
 success "File hashes saved to .raca/file_hashes.json"
 
-# ── Hand off to Claude ────────────────────────────────────
+# ── Hand off to the selected agent ─────────────────────────
 echo ""
 echo -e "${GREEN}${BOLD}Workspace ready!${RESET}"
 echo ""
-info "Launching Claude Code to finish setup..."
-info "Claude will deploy your dashboard, help you connect a cluster, and walk you through everything."
+if [ "$RACA_AGENT" = "codex" ]; then
+    info "Launching Codex to finish setup..."
+    info "Codex will read AGENTS.md and .codex/raca/onboarding.md, then walk you through everything."
+else
+    info "Launching Claude Code to finish setup..."
+    info "Claude will deploy your dashboard, help you connect a cluster, and walk you through everything."
+fi
 echo ""
 
 cd "$WORKSPACE"
-exec claude "/raca:onboarding"
+if [ "$RACA_AGENT" = "codex" ]; then
+    exec codex "Start RACA onboarding. Read AGENTS.md and .codex/raca/onboarding.md first, then continue the setup."
+else
+    exec claude "/raca:onboarding"
+fi

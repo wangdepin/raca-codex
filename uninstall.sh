@@ -94,6 +94,32 @@ done
 # Remove .claude/ itself only if empty
 rmdir "${WORKSPACE}/.claude" 2>/dev/null || true
 
+# ── Codex config ───────────────────────────────────────────
+_rm "${WORKSPACE}/.codex/raca"
+rmdir "${WORKSPACE}/.codex" 2>/dev/null || true
+
+if [ -f "${WORKSPACE}/AGENTS.md" ]; then
+    if grep -q "RACA-CODEX-BEGIN" "${WORKSPACE}/AGENTS.md" 2>/dev/null; then
+        sed -i.bak '/<!-- RACA-CODEX-BEGIN -->/,/<!-- RACA-CODEX-END -->/d' "${WORKSPACE}/AGENTS.md"
+        rm -f "${WORKSPACE}/AGENTS.md.bak"
+        if [ ! -s "${WORKSPACE}/AGENTS.md" ] || ! grep -q '[^[:space:]]' "${WORKSPACE}/AGENTS.md" 2>/dev/null; then
+            rm "${WORKSPACE}/AGENTS.md"
+            info "Removed AGENTS.md (was entirely RACA content)"
+        else
+            info "Cleaned RACA section from AGENTS.md"
+        fi
+    elif grep -q "# RACA Workspace Instructions for Codex" "${WORKSPACE}/AGENTS.md" 2>/dev/null; then
+        sed -i.bak '/^# RACA Workspace Instructions for Codex/,$d' "${WORKSPACE}/AGENTS.md"
+        rm -f "${WORKSPACE}/AGENTS.md.bak"
+        if [ ! -s "${WORKSPACE}/AGENTS.md" ] || ! grep -q '[^[:space:]]' "${WORKSPACE}/AGENTS.md" 2>/dev/null; then
+            rm "${WORKSPACE}/AGENTS.md"
+            info "Removed AGENTS.md (was entirely RACA content)"
+        else
+            info "Cleaned RACA section from AGENTS.md"
+        fi
+    fi
+fi
+
 # ── .raca/ — workspace state ─────────────────────────────
 _rm "${WORKSPACE}/.raca"
 

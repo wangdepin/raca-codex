@@ -1,6 +1,6 @@
 # Commands and Skills
 
-RACA ships with commands and skills that Claude invokes automatically during the experiment lifecycle. You can also call them directly.
+RACA ships with commands and skills that Claude invokes automatically during the experiment lifecycle. In Codex, the same lifecycle is routed through `AGENTS.md` and `.codex/raca/` playbooks.
 
 ## Commands
 
@@ -36,3 +36,7 @@ Talk to Claude → Design (experiment-management) → Red-Team (experiment-prefl
 ```
 
 Skills handle the continuous parts of the conversation (designing experiments, managing state). Commands handle the discrete transitions (preflight checks, harvesting results, syncing the dashboard).
+
+## Codex
+
+Codex does not execute Claude slash commands directly. If you ask for `/raca:experiment-preflight` or say "run preflight", Codex reads `.codex/raca/commands.md` and performs the matching workflow directly with the same `raca` CLI, experiment files, HuggingFace utilities, and dashboard sync.

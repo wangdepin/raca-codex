@@ -16,7 +16,7 @@ warn()    { echo -e "${YELLOW}[raca]${RESET} $*"; }
 error()   { echo -e "${RED}[raca] ERROR:${RESET} $*" >&2; }
 die()     { error "$*"; exit 1; }
 
-REPO_URL="https://github.com/Zayne-sprague/RACA.git"
+REPO_URL="https://github.com/wangdepin/raca-codex.git"
 
 # ── Find workspace ────────────────────────────────────────
 # If run as raca-update.sh from workspace, cwd is the workspace
@@ -183,6 +183,57 @@ fi
 # CLAUDE.md
 [ -f "${REPO_DIR}/.claude/CLAUDE.md" ] && safe_copy "${REPO_DIR}/.claude/CLAUDE.md" ".claude/CLAUDE.md"
 
+# Codex routing layer
+if [ -d "${REPO_DIR}/.codex/raca" ]; then
+    info "Updating .codex/ config"
+    find "${REPO_DIR}/.codex/raca" -type f | while read -r f; do
+        rel="${f#${REPO_DIR}/}"
+        safe_copy "$f" "$rel"
+    done
+fi
+
+if [ -f "${REPO_DIR}/AGENTS.md" ]; then
+    if [ ! -f "${WORKSPACE}/AGENTS.md" ]; then
+        cp "${REPO_DIR}/AGENTS.md" "${WORKSPACE}/AGENTS.md"
+    elif grep -q "RACA-CODEX-BEGIN" "${WORKSPACE}/AGENTS.md" 2>/dev/null; then
+        AGENTS_PREFIX=$(mktemp)
+        AGENTS_SUFFIX=$(mktemp)
+        sed '/<!-- RACA-CODEX-BEGIN -->/,$d' "${WORKSPACE}/AGENTS.md" > "$AGENTS_PREFIX"
+        sed '1,/<!-- RACA-CODEX-END -->/d' "${WORKSPACE}/AGENTS.md" > "$AGENTS_SUFFIX"
+        {
+            if grep -q '[^[:space:]]' "$AGENTS_PREFIX" 2>/dev/null; then
+                cat "$AGENTS_PREFIX"
+                echo ""
+            fi
+            cat "${REPO_DIR}/AGENTS.md"
+            if grep -q '[^[:space:]]' "$AGENTS_SUFFIX" 2>/dev/null; then
+                echo ""
+                cat "$AGENTS_SUFFIX"
+            fi
+        } > "${WORKSPACE}/AGENTS.md"
+        rm -f "$AGENTS_PREFIX" "$AGENTS_SUFFIX"
+    elif grep -q "RACA Workspace Instructions for Codex" "${WORKSPACE}/AGENTS.md" 2>/dev/null; then
+        AGENTS_PREFIX=$(mktemp)
+        sed '/^# RACA Workspace Instructions for Codex/,$d' "${WORKSPACE}/AGENTS.md" > "$AGENTS_PREFIX"
+        if grep -q '[^[:space:]]' "$AGENTS_PREFIX" 2>/dev/null; then
+            {
+                cat "$AGENTS_PREFIX"
+                echo ""
+                cat "${REPO_DIR}/AGENTS.md"
+            } > "${WORKSPACE}/AGENTS.md"
+        else
+            cp "${REPO_DIR}/AGENTS.md" "${WORKSPACE}/AGENTS.md"
+        fi
+        rm -f "$AGENTS_PREFIX"
+    else
+        info "Appending RACA Codex instructions to existing AGENTS.md"
+        {
+            echo ""
+            cat "${REPO_DIR}/AGENTS.md"
+        } >> "${WORKSPACE}/AGENTS.md"
+    fi
+fi
+
 # Docs
 info "Updating docs/"
 rm -rf "${WORKSPACE}/docs"
@@ -246,8 +297,10 @@ while IFS= read -r f; do
 done < <(find "${WORKSPACE}/.claude/rules" "${WORKSPACE}/.claude/agents" \
     "${WORKSPACE}/.claude/references" "${WORKSPACE}/.claude/commands/raca" \
     "${WORKSPACE}/.claude/skills" "${WORKSPACE}/.claude/hooks" \
+    "${WORKSPACE}/.codex/raca" \
     -type f 2>/dev/null; \
-    for single in "${WORKSPACE}/.claude/codemap.md" "${WORKSPACE}/.claude/CLAUDE.md"; do \
+    for single in "${WORKSPACE}/.claude/codemap.md" "${WORKSPACE}/.claude/CLAUDE.md" \
+        "${WORKSPACE}/AGENTS.md"; do \
         [ -f "$single" ] && echo "$single"; \
     done)
 echo "" >> "$NEW_HASH_FILE"
@@ -268,6 +321,6 @@ if [ -s "$CONFLICT_FILE" ]; then
         echo -e "  ${YELLOW}•${RESET} ${c}"
     done < "$CONFLICT_FILE"
     echo ""
-    info "Run ${BOLD}/raca:update${RESET} to have Claude help merge them."
+    info "Ask Codex or Claude to merge these skipped RACA config files."
 fi
 echo ""

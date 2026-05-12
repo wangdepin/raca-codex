@@ -20,7 +20,7 @@ bash $WS/raca-update.sh
 If `raca-update.sh` doesn't exist (older install), run it directly:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Zayne-sprague/Dr-Claude-Code/main/update.sh | bash
+curl -fsSL https://raw.githubusercontent.com/wangdepin/raca-codex/main/update.sh | bash
 ```
 
 ## Step 3: Report
